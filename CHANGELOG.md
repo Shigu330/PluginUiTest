@@ -2,6 +2,21 @@
 
 *Version française plus bas.*
 
+## Unreleased
+
+Brought back from the pinned copy in Tensho Assistant (where they were written first, against this repository's rule):
+
+- **`stamp`** (optional argument of `Rewrite.Plugin`): the plugin copy's assembly version is replaced, so that a page showing the
+  plugin's version draws the same from one version to the next (reference images).
+- **`clock`** (optional argument of `Rewrite.Plugin`): the copies' reads of the computer's clock (`DateTime.Now`, `UtcNow`, `Today`,
+  `DateTimeOffset.Now`, `UtcNow`, `TimeProvider.System`) go to the new `HostClock`, which stands still at that instant (the local time is
+  that instant in the computer's time zone); without it, `HostClock` is the computer's clock. The libraries beside the plugin read the
+  same clock. Stamp and clock are part of the copy folder's name.
+- `Win32Gl.Resize(width,height)`: the client area set to that size.
+- Icons of the merged Font Awesome font are no longer oversampled and are snapped to the pixel: oversampled, some glyphs (caret arrows,
+  check marks, droplet, question mark) drew as the full rectangle of their box.
+- Tests: `HostClock` fixed and free, and the rewritten clock reads.
+
 ## 0.2.0
 
 Tried on six open-source Dalamud plugins built from their sources (report: [docs/compatibility.md](docs/compatibility.md)); what broke
@@ -46,6 +61,21 @@ blocked, crashed or skipped because its code can reach game memory; JSON report 
 ---
 
 # Journal des versions
+
+## Pas encore publié
+
+Repris de la copie figée de Tensho Assistant (où ils avaient été écrits d'abord, contre la règle de ce dépôt) :
+
+- **`stamp`** (argument facultatif de `Rewrite.Plugin`) : la version d'assembly de la copie du plugin est remplacée, pour qu'une page qui
+  montre la version du plugin se dessine pareil d'une version à l'autre (images de référence).
+- **`clock`** (argument facultatif de `Rewrite.Plugin`) : les lectures de l'horloge de l'ordinateur par les copies (`DateTime.Now`,
+  `UtcNow`, `Today`, `DateTimeOffset.Now`, `UtcNow`, `TimeProvider.System`) vont au nouveau `HostClock`, arrêté à cet instant (l'heure
+  locale est cet instant dans le fuseau de l'ordinateur) ; sans lui, `HostClock` est l'horloge de l'ordinateur. Les bibliothèques à côté
+  du plugin lisent la même horloge. Le tampon et l'horloge entrent dans le nom du dossier de la copie.
+- `Win32Gl.Resize(largeur,hauteur)` : la zone cliente mise à cette taille.
+- Les icônes de la police Font Awesome fusionnée ne sont plus suréchantillonnées et sont calées au pixel : suréchantillonnés, certains
+  glyphes (flèches, coches, goutte, point d'interrogation) se dessinaient comme le rectangle plein de leur case.
+- Tests : `HostClock` arrêté et libre, et les lectures de l'horloge réécrites.
 
 ## 0.2.0
 

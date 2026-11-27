@@ -9,7 +9,7 @@
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/PluginUiTest.Host/DalamudPaths.cs;../../src/PluginUiTest.Host/CallGraph.cs;../../src/PluginUiTest/Options.cs;../../src/PluginUiTest/Report.cs;../../src/PluginUiTest/MemoryScan.cs" Link="Linked/%(Filename)%(Extension)" />
+    <Compile Include="../../src/PluginUiTest.Host/DalamudPaths.cs;../../src/PluginUiTest.Host/CallGraph.cs;../../src/PluginUiTest.Host/HostClock.cs;../../src/PluginUiTest/Options.cs;../../src/PluginUiTest/Report.cs;../../src/PluginUiTest/MemoryScan.cs" Link="Linked/%(Filename)%(Extension)" />
     <Reference Include="Mono.Cecil"><HintPath>$(DalamudLibPath)Mono.Cecil.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
 </Project>

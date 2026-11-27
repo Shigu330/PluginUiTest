@@ -16,6 +16,29 @@ static string Read(string file) => File.ReadAllText(Path.Combine(Root(),file)).R
 
 var cases = new (string Name,Action Run)[]
 {
+    ("the clock of a rewritten copy (HostClock) stands still at the instant given, and is the computer's clock without one",() =>
+    {
+        var at = new DateTimeOffset(2026,11,27,4,30,0,TimeSpan.FromHours(9));
+        try
+        {
+            HostClock.Fixed = at;
+            Check(HostClock.UtcNow == at && HostClock.UtcNow.Offset == TimeSpan.Zero && HostClock.DateTimeUtcNow == at.UtcDateTime
+                  && HostClock.DateTimeUtcNow.Kind == DateTimeKind.Utc,"UTC reads the fixed instant");
+            Check(HostClock.Now == at && HostClock.DateTimeNow == at.UtcDateTime.ToLocalTime() && HostClock.Today == at.UtcDateTime.ToLocalTime().Date,
+                  "local time is the same instant in the computer's time zone");
+            Check(HostClock.Provider.GetUtcNow() == at,"TimeProvider.System stands for the same clock");
+            HostClock.Fixed = null;
+            var now = DateTimeOffset.UtcNow;
+            Check(Math.Abs((HostClock.UtcNow - now).TotalSeconds) < 5 && Math.Abs((HostClock.Provider.GetUtcNow() - now).TotalSeconds) < 5,"without an instant, the computer's clock");
+        }
+        finally { HostClock.Fixed = null; }
+        var rewrite = Read("src/PluginUiTest.Host/Rewrite.cs");
+        foreach (var call in new[]{"System.DateTime::get_Now","System.DateTime::get_UtcNow","System.DateTime::get_Today","System.DateTimeOffset::get_Now",
+                                   "System.DateTimeOffset::get_UtcNow","System.TimeProvider::get_System"})
+            Check(rewrite.Contains("[\"" + call + "\"]",StringComparison.Ordinal),"the clock read "+call+" is rewritten");
+        Check(rewrite.Contains("module.Assembly.Name.Version=stamp",StringComparison.Ordinal) && rewrite.Contains("+stamp+(clock is null ? \"\" : \"clock\")",StringComparison.Ordinal),
+              "the stamp replaces the copy's version, and stamp and clock are part of the folder's name");
+    }),
     ("one DLL named by the user, never a folder nor an installed plugin; options parsed, bad ones refused (exit 2)",() =>
     {
         var installed = DalamudPaths.InstalledPlugins(@"C:\Users\X\AppData\Roaming");

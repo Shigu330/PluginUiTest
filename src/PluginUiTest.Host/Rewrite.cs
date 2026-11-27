@@ -23,15 +23,21 @@ public static class Rewrite
     /// the plugin's own calls to WindowSystem.Draw (which blocks outside the game: it reads Dalamud's configuration service) go to
     /// HostWindows.Draw (the test tool; the desktop application never runs the plugin's Draw handler). <paramref name="libraries"/> (0.2.0):
     /// DLLs of the plugin's folder rewritten the same way beside the copy (its own libraries that use Dalamud, such as ECommons or OtterGui,
-    /// whose icon fonts and window systems block the same way); their content is part of the folder's name.
+    /// whose icon fonts and window systems block the same way); their content is part of the folder's name. <paramref name="stamp"/> (after 0.2.0):
+    /// the plugin copy's assembly version replaced (reference images that do not change with each version number). <paramref name="clock"/>
+    /// (after 0.2.0): the copies' reads of the computer's clock (DateTime.Now, UtcNow and Today, DateTimeOffset.Now and UtcNow, TimeProvider.System)
+    /// go to HostClock, set to that instant (reference images that do not change with the hour or the day).
     /// </summary>
-    public static string Plugin(string plugin,string root,string hooks,string salt,IEnumerable<string> siblings,bool windowSystems=false,IReadOnlyList<string>? libraries=null)
+    public static string Plugin(string plugin,string root,string hooks,string salt,IEnumerable<string> siblings,bool windowSystems=false,IReadOnlyList<string>? libraries=null,
+        Version? stamp=null,DateTimeOffset? clock=null)
     {
         libraries??=[];
+        HostClock.Fixed=clock;
         var pluginFolder=Path.GetDirectoryName(plugin)!;
         var bytes=new List<byte>(File.ReadAllBytes(plugin));
         foreach(var library in libraries)bytes.AddRange(File.ReadAllBytes(Path.Combine(pluginFolder,library)));
-        var hash=Convert.ToHexString(SHA256.HashData([..bytes,..System.Text.Encoding.UTF8.GetBytes(salt+windowSystems+string.Join("|",libraries)+typeof(HostFonts).Module.ModuleVersionId)]))[..16];
+        var hash=Convert.ToHexString(SHA256.HashData([..bytes,..System.Text.Encoding.UTF8.GetBytes(salt+windowSystems+string.Join("|",libraries)+stamp+(clock is null ? "" : "clock")
+            +typeof(HostFonts).Module.ModuleVersionId)]))[..16];
         var folder=Path.Combine(root,hash);
         Directory.CreateDirectory(folder);
         foreach(var old in Directory.GetDirectories(root).Where(d=>!string.Equals(d,folder,StringComparison.OrdinalIgnoreCase)))
@@ -45,10 +51,10 @@ public static class Rewrite
         foreach(var library in libraries)
         {
             var copy=Path.Combine(folder,library);
-            Module(Path.Combine(pluginFolder,library),copy,hooks,windowSystems);
+            Module(Path.Combine(pluginFolder,library),copy,hooks,windowSystems,null,clock is not null);
         }
         var target=Path.Combine(folder,Path.GetFileName(plugin));
-        Module(plugin,target,hooks,windowSystems);
+        Module(plugin,target,hooks,windowSystems,stamp,clock is not null);
         return target;
     }
 
@@ -73,7 +79,7 @@ public static class Rewrite
         return found;
     }
 
-    private static void Module(string plugin,string target,string hooks,bool windowSystems)
+    private static void Module(string plugin,string target,string hooks,bool windowSystems,Version? stamp,bool clock)
     {
         var resolver=new DefaultAssemblyResolver();
         resolver.AddSearchDirectory(hooks);resolver.AddSearchDirectory(Path.GetDirectoryName(plugin)!);
@@ -83,6 +89,7 @@ public static class Rewrite
         try{module=ModuleDefinition.ReadModule(plugin,new ReaderParameters{AssemblyResolver=resolver,InMemory=true,ReadSymbols=symbols});}
         catch(Exception) when(symbols){symbols=false;module=ModuleDefinition.ReadModule(plugin,new ReaderParameters{AssemblyResolver=resolver,InMemory=true});}
         using var owned=module;
+        if(stamp is not null)module.Assembly.Name.Version=stamp;
         var map=new Dictionary<string,MethodReference>
         {
             ["get_IconFont"]=module.ImportReference(typeof(HostFonts).GetProperty(nameof(HostFonts.IconFont))!.GetMethod!),
@@ -91,6 +98,16 @@ public static class Rewrite
             ["get_MonoFont"]=module.ImportReference(typeof(HostFonts).GetProperty(nameof(HostFonts.DefaultFont))!.GetMethod!),
         };
         var windowDraw=module.ImportReference(typeof(HostWindows).GetMethod(nameof(HostWindows.Draw))!);
+        MethodReference Clock(string name)=>module.ImportReference(typeof(HostClock).GetProperty(name)!.GetMethod!);
+        var clocks=!clock ? [] : new Dictionary<string,MethodReference>
+        {
+            ["System.DateTime::get_Now"]=Clock(nameof(HostClock.DateTimeNow)),
+            ["System.DateTime::get_UtcNow"]=Clock(nameof(HostClock.DateTimeUtcNow)),
+            ["System.DateTime::get_Today"]=Clock(nameof(HostClock.Today)),
+            ["System.DateTimeOffset::get_Now"]=Clock(nameof(HostClock.Now)),
+            ["System.DateTimeOffset::get_UtcNow"]=Clock(nameof(HostClock.UtcNow)),
+            ["System.TimeProvider::get_System"]=Clock(nameof(HostClock.Provider)),
+        };
         foreach(var type in module.GetTypes())
             foreach(var method in type.Methods.Where(m=>m.HasBody))
                 foreach(var instruction in method.Body.Instructions)
@@ -108,6 +125,12 @@ public static class Rewrite
                         instruction.Operand=replacement;
                         var key=called.DeclaringType.Name+"."+called.Name.Replace("get_","");
                         Sites[key]=Sites.GetValueOrDefault(key)+1;
+                    }
+                    else if(clocks.Count>0 && instruction.OpCode.Code is Code.Call && instruction.Operand is MethodReference timed
+                       && clocks.TryGetValue(timed.DeclaringType.FullName+"::"+timed.Name,out var fixedClock))
+                    {
+                        instruction.Operand=fixedClock;
+                        Sites["clock"]=Sites.GetValueOrDefault("clock")+1;
                     }
         // Read and counted each time (Sites), written once: a copy in use by another run is never overwritten.
         if(!File.Exists(target))module.Write(target,new WriterParameters{WriteSymbols=symbols});
