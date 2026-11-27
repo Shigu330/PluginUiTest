@@ -16,6 +16,39 @@ static string Read(string file) => File.ReadAllText(Path.Combine(Root(),file)).R
 
 var cases = new (string Name,Action Run)[]
 {
+    ("framework work: by default not kept, its task already complete with the default value; kept and pending only when KeepWork is set (the test tool)",() =>
+    {
+        var framework = FrameworkProxy.Create();
+        var ran = 0;
+        try
+        {
+            FrameworkProxy.KeepWork = false;
+            lock (FrameworkProxy.Queued) FrameworkProxy.Queued.Clear();
+            var plain = framework.RunOnFrameworkThread(() => { ran++; });
+            var typed = framework.RunOnFrameworkThread(() => { ran++; return 7; });
+            var tick = framework.RunOnTick(() => { ran++; });
+            var run = framework.Run(() => { ran++; });
+            Check(plain.IsCompletedSuccessfully && typed.IsCompletedSuccessfully && tick.IsCompletedSuccessfully && run.IsCompletedSuccessfully,"every task already complete");
+            Check(typed.Result == 0,"a Task<T> holds the default value");
+            Check(plain.Wait(TimeSpan.Zero),"a plugin that waits for it is not held");
+            Check(ran == 0,"the work is not run by the stand-in");
+            lock (FrameworkProxy.Queued) Check(FrameworkProxy.Queued.Count == 0,"nothing kept: the list does not grow");
+            FrameworkProxy.KeepWork = true;
+            var kept = framework.RunOnFrameworkThread(() => 7);
+            Check(!kept.IsCompleted,"kept: pending until the host runs it");
+            FrameworkWork work;
+            lock (FrameworkProxy.Queued) { Check(FrameworkProxy.Queued.Count == 1,"kept in Queued"); work = FrameworkProxy.Queued[0]; }
+            Check(work.Api == "RunOnFrameworkThread" && work.Result == typeof(int),"the API and the result type");
+            work.Done.TrySetResult(work.Work.DynamicInvoke());
+            Check(kept.Wait(TimeSpan.FromSeconds(5)) && kept.Result == 7,"completed with what the work returned when the host runs it");
+        }
+        finally
+        {
+            FrameworkProxy.KeepWork = false;
+            lock (FrameworkProxy.Queued) FrameworkProxy.Queued.Clear();
+        }
+        Check(Read("src/PluginUiTest/Child.cs").Contains("FrameworkProxy.KeepWork=true;",StringComparison.Ordinal),"the test tool keeps the work it runs");
+    }),
     ("the clock of a rewritten copy (HostClock) stands still at the instant given, and is the computer's clock without one",() =>
     {
         var at = new DateTimeOffset(2026,11,27,4,30,0,TimeSpan.FromHours(9));

@@ -84,6 +84,7 @@ internal static class Child
     {
         var excluded=Exclusions(options.Exclude);
         AbsentProxy.Nested=true;
+        FrameworkProxy.KeepWork=true;
         LogProxy.Listener=(level,text)=>{if(level is "Error" or "Fatal")lock(logErrors)logErrors.Add(Short(text));};
         var (w,h,_)=ImGuiHeadless.Start(17f,DalamudPaths.Fonts(appData));
         ImGuiHeadless.SetFontTexture(1);

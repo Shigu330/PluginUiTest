@@ -15,7 +15,11 @@ Brought back from the pinned copy in Tensho Assistant (where they were written f
 - `Win32Gl.Resize(width,height)`: the client area set to that size.
 - Icons of the merged Font Awesome font are no longer oversampled and are snapped to the pixel: oversampled, some glyphs (caret arrows,
   check marks, droplet, question mark) drew as the full rectangle of their box.
-- Tests: `HostClock` fixed and free, and the rewritten clock reads.
+- **Framework work in other hosts.** Since 0.2.0 the `IFramework` stand-in kept the work handed to `RunOnFrameworkThread`, `RunOnTick`
+  and `Run` and gave a task that completed only when the host ran it; a host of the library that never runs it (Tensho Assistant's
+  desktop application) got tasks pending for ever and a list that only grew. It is now kept only when `FrameworkProxy.KeepWork` is set,
+  as the tool does; otherwise the work is not run and its task is already complete with the default value, as before 0.2.0.
+- Tests: `HostClock` fixed and free, and the rewritten clock reads; the `IFramework` stand-in with and without `KeepWork`.
 
 ## 0.2.0
 
@@ -75,7 +79,12 @@ Repris de la copie figée de Tensho Assistant (où ils avaient été écrits d'a
 - `Win32Gl.Resize(largeur,hauteur)` : la zone cliente mise à cette taille.
 - Les icônes de la police Font Awesome fusionnée ne sont plus suréchantillonnées et sont calées au pixel : suréchantillonnés, certains
   glyphes (flèches, coches, goutte, point d'interrogation) se dessinaient comme le rectangle plein de leur case.
-- Tests : `HostClock` arrêté et libre, et les lectures de l'horloge réécrites.
+- **Travail du framework dans les autres hôtes.** Depuis 0.2.0, le remplaçant d'`IFramework` gardait le travail donné à
+  `RunOnFrameworkThread`, `RunOnTick` et `Run` et rendait une tâche finie seulement quand l'hôte le lançait ; un hôte de la bibliothèque
+  qui ne le lance jamais (l'application de bureau de Tensho Assistant) recevait des tâches en attente pour toujours et une liste qui ne
+  faisait que grandir. Il n'est plus gardé que si `FrameworkProxy.KeepWork` est mis, comme le fait l'outil ; sinon le travail n'est pas
+  lancé et sa tâche est déjà finie avec la valeur par défaut, comme avant 0.2.0.
+- Tests : `HostClock` arrêté et libre, et les lectures de l'horloge réécrites ; le remplaçant d'`IFramework` avec et sans `KeepWork`.
 
 ## 0.2.0
 
