@@ -36,8 +36,8 @@ public static class Rewrite
         var pluginFolder=Path.GetDirectoryName(plugin)!;
         var bytes=new List<byte>(File.ReadAllBytes(plugin));
         foreach(var library in libraries)bytes.AddRange(File.ReadAllBytes(Path.Combine(pluginFolder,library)));
-        var hash=Convert.ToHexString(SHA256.HashData([..bytes,..System.Text.Encoding.UTF8.GetBytes(salt+windowSystems+string.Join("|",libraries)+stamp+(clock is null ? "" : "clock")
-            +typeof(HostFonts).Module.ModuleVersionId)]))[..16];
+        var hash=Convert.ToHexString(SHA256.HashData([..bytes,..System.Text.Encoding.UTF8.GetBytes(salt+windowSystems+string.Join("|",libraries)
+            +stamp+(clock is null ? "" : "clock")+typeof(HostFonts).Module.ModuleVersionId)]))[..16];
         var folder=Path.Combine(root,hash);
         Directory.CreateDirectory(folder);
         foreach(var old in Directory.GetDirectories(root).Where(d=>!string.Equals(d,folder,StringComparison.OrdinalIgnoreCase)))
