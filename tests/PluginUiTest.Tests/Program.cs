@@ -159,6 +159,57 @@ var cases = new (string Name,Action Run)[]
         Check(Of(typeof(PluginUiTest.Tests.Fixtures.KeptThenCalled)) is not null,"KeptThenCalled: a kept delegate read back to be called is followed");
         Check(Of(typeof(PluginUiTest.Tests.Fixtures.CallsAbstract))?.Path.Contains("ReadingStep.Run",StringComparison.Ordinal) == true,"CallsAbstract: the overrides of an abstract method are followed");
     }),
+    ("--png and --preview: options parsed, an empty folder refused; file names safe, distinct and stable",() =>
+    {
+        var (o,_) = Options.Parse(["a.dll","--png=out\\pics","--preview"]);
+        Check(o!.Png == "out\\pics" && o.Preview,"--png and --preview read");
+        Check(Options.Parse(["a.dll"]).Options!.Png is null && !Options.Parse(["a.dll"]).Options!.Preview,"off by default");
+        Check(Options.Parse(["a.dll","--png="]).Error is { Length:>0 } && Options.Parse(["a.dll","--png"]).Error is { Length:>0 },"--png without a folder refused");
+        Check(Options.Usage.Contains("--png=<folder>",StringComparison.Ordinal) && Options.Usage.Contains("--preview",StringComparison.Ordinal),"in the usage");
+        var a = Pictures.FileName("window:Main###main");
+        Check(Regex.IsMatch(a,@"^window_Main_main-[0-9a-f]{8}\.png$"),"window:Main###main → "+a);
+        Check(a == Pictures.FileName("window:Main###main"),"stable");
+        Check(Pictures.FileName("window:Main##a") != Pictures.FileName("window:Main##b") && Pictures.FileName("window:A/B") != Pictures.FileName("window:A:B"),"two keys never share a file");
+        var odd = Pictures.FileName("draw:" + new string('x',200) + "<>:\"/\\|?*");
+        Check(odd.Length <= 60 + 13 && odd.IndexOfAny(Path.GetInvalidFileNameChars()) < 0,"long or odd keys: short and valid ("+odd+")");
+        Check(Regex.IsMatch(Pictures.FileName("???"),@"^part-[0-9a-f]{8}\.png$"),"a key without letters still gets a name");
+    }),
+    ("--png: the crop keeps the drawn rectangle inside the frame, the PNG is valid and opaque",() =>
+    {
+        Check(Pictures.Crop(10.4f,20.6f,30.2f,40f,100,100,0) == (10,20,21,20),"whole pixels around the bounds");
+        Check(Pictures.Crop(-5,-5,50,50,40,30,2) == (0,0,40,30),"clamped to the frame");
+        Check(Pictures.Crop(5,5,5,9,100,100) is null && Pictures.Crop(200,200,300,300,100,100) is null && Pictures.Crop(float.NaN,0,1,1,10,10) is null,"nothing drawn or outside: none");
+        var frame = new byte[4*4*4];
+        for (var i = 0; i < 16; i++) { frame[i*4] = (byte)i; frame[i*4+3] = 7; }
+        var cut = Pictures.Cut(frame,4,(1,1,2,2));
+        Check(cut.Length == 16 && cut[0] == 5 && cut[4] == 6 && cut[8] == 9 && cut[12] == 10,"the rectangle's pixels, rows top first");
+        Check(!Pictures.Plain(cut) && Pictures.Plain(new byte[16]),"a plain picture is seen");
+        var png = Pictures.Png(2,2,cut);
+        Check(png.Take(8).SequenceEqual(new byte[]{0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A}),"PNG signature");
+        Check(System.Text.Encoding.ASCII.GetString(png,12,4) == "IHDR" && png[16+3] == 2 && png[20+3] == 2 && png[24] == 8 && png[25] == 6,"header: 2x2, 8 bits, RGBA");
+        var ihdrCrc = (uint)(png[29]<<24|png[30]<<16|png[31]<<8|png[32]);
+        Check(ihdrCrc == Pictures.Crc(png[12..29]),"header CRC");
+        Check(Pictures.Crc(System.Text.Encoding.ASCII.GetBytes("123456789")) == 0xCBF43926,"CRC-32 check value");
+        var idatLength = png[33]<<24|png[34]<<16|png[35]<<8|png[36];
+        using var z = new System.IO.Compression.ZLibStream(new MemoryStream(png,41,idatLength),System.IO.Compression.CompressionMode.Decompress);
+        var raw = new byte[2*(1+8)];var read = 0;int n;
+        while ((n = z.Read(raw,read,raw.Length-read)) > 0) read += n;
+        Check(read == raw.Length && raw[0] == 0 && raw[1] == 5 && raw[4] == 255 && raw[9] == 0 && raw[10] == 9,"rows filter 0, pixels kept, alpha opaque");
+    }),
+    ("the report gives each part's picture: a link relative to the markdown report, the reason when none, in the JSON",() =>
+    {
+        var report = new RunReport{Plugin=@"D:\dev\Mine.dll",MarkdownFolder=@"D:\out"};
+        report.Put(new Entry{Key="window:A",Kind="window",Name="A",Outcome=Outcome.Drawn,Picture=@"D:\out\pics\window_A-12345678.png"});
+        report.Put(new Entry{Key="window:B",Kind="window",Name="B",Outcome=Outcome.Hidden,PictureNote="no picture: nothing drawn (hidden)"});
+        var md = report.Markdown();
+        Check(md.Contains("| Picture |",StringComparison.Ordinal) && md.Contains("[window_A-12345678.png](pics/window_A-12345678.png)",StringComparison.Ordinal),"relative link");
+        Check(md.Contains("no picture: nothing drawn (hidden)",StringComparison.Ordinal),"the reason");
+        Check(!new RunReport{Plugin="x"}.Markdown().Contains("Picture",StringComparison.Ordinal),"no column without --png");
+        Check(RunReport.PictureCell(new Entry{Picture=@"C:\a b\p(1).png"},null).Contains("file:///C:/a%20b/p%281%29.png",StringComparison.Ordinal),"full path as a file link");
+        using var json = JsonDocument.Parse(report.Json());
+        var first = json.RootElement.GetProperty("entries")[0];
+        Check(first.GetProperty("picture").GetString() == @"D:\out\pics\window_A-12345678.png" && first.GetProperty("pictureNote").ValueKind == JsonValueKind.Null,"JSON picture");
+    }),
     ("README in English then French with the banner; GPL v3; sample plugin with three windows; the CI example points at this repository",() =>
     {
         var halves = Read("README.md").Split("\n---\n");

@@ -85,6 +85,8 @@ dotnet run -c Release --project src/PluginUiTest -- path\to\YourPlugin.dll [opti
 | `--frames=N` | frames per window (default 20) |
 | `--timeout=S` | seconds a part may take before it is reported blocked (default 30; the constructor gets twice that) |
 | `--out=report.md`, `--json=report.json` | write the report |
+| `--png=<folder>` | write a PNG of each drawn window and draw handler into this folder: its last frame, cropped to what it drew (OpenGL, in a hidden window of the tool); the report links each picture, or says why there is none (no OpenGL, hidden) |
+| `--preview` | show each window on screen while it draws (close the preview to go on without it) |
 | `--run-anyway=A,B` | run these parts even if they can reach game memory: a window's title, its `###id` (with or without `###`) or its full name, `constructor`, or `*`; repeat the option or separate names with commas (`\,` for a comma in a name). The report gives, for each part it skipped, the name to pass |
 
 Measured on the sample plugin of this repository (also checked by its CI on every push) (`samples/SamplePlugin`: a fine window, a window that throws, a window that reads a game
@@ -117,11 +119,12 @@ The report also lists, per part, the Dalamud members reached through the stand-i
 
 `--json=<file>` writes the report described by [`docs/report.schema.json`](docs/report.schema.json) (JSON Schema 2020-12). It is
 stable: `schemaVersion` is 1, and it is raised only when a field is removed or renamed or its meaning changes; a new optional field does
-not raise it. Top level: `$schema`, `schemaVersion`, `tool` (`PluginUiTest 0.2.0`), `banner`, `note`, `plugin`, `facts`, `result` (the
+not raise it. Top level: `$schema`, `schemaVersion`, `tool` (`PluginUiTest 0.3.0`), `banner`, `note`, `plugin`, `facts`, `result` (the
 summary line), `exitCode` (0 to 3, above), `fatal` (why the plugin could not be created, else null) and `entries`, one per part in the
 order they ran: `key`, `kind` (`constructor`, `OpenMainUi`, `OpenConfigUi`, `window`, `draw-handler`), `name`, `outcome` (`drawn`,
 `hidden`, `threw`, `blocked`, `crashed`, `skipped`), `label` (the word the console shows: `created`, `ran` or the outcome), `detail`,
-`where`, `frames`, `vertices`, `absent`, `network`, `logErrors`. In PowerShell 7.4: `Test-Json -Path report.json -SchemaFile report.schema.json`
+`where`, `frames`, `vertices`, `absent`, `network`, `logErrors`, and since 0.3.0 `picture` and `pictureNote` (with `--png`: the
+picture's full path, or why there is none; null otherwise). In PowerShell 7.4: `Test-Json -Path report.json -SchemaFile report.schema.json`
 (the schema is also in the release zip).
 
 ## In CI (GitHub Actions)
@@ -257,6 +260,8 @@ dotnet run -c Release --project src/PluginUiTest -- chemin\vers\VotrePlugin.dll 
 | `--frames=N` | images par fenêtre (20 par défaut) |
 | `--timeout=S` | secondes qu'une partie peut prendre avant d'être dite bloquée (30 par défaut ; le double pour le constructeur) |
 | `--out=rapport.md`, `--json=rapport.json` | écrit le rapport |
+| `--png=<dossier>` | écrit dans ce dossier un PNG de chaque fenêtre dessinée et de chaque gestionnaire Draw : sa dernière image, rognée à ce qu'elle a dessiné (OpenGL, dans une fenêtre cachée de l'outil) ; le rapport donne le lien de chaque image, ou pourquoi il n'y en a pas (pas d'OpenGL, fenêtre cachée) |
+| `--preview` | montre chaque fenêtre à l'écran pendant qu'elle se dessine (fermer l'aperçu pour continuer sans lui) |
 | `--run-anyway=A,B` | lance ces parties même si elles peuvent atteindre la mémoire du jeu : le titre d'une fenêtre, son `###id` (avec ou sans `###`) ou son nom entier, `constructor`, ou `*` ; répéter l'option ou séparer les noms par des virgules (`\,` pour une virgule dans un nom). Le rapport donne, pour chaque partie sautée, le nom à passer |
 
 Mesuré sur le plugin d'exemple de ce dépôt (vérifié aussi par sa CI à chaque push) (`samples/SamplePlugin` : une fenêtre sans souci, une fenêtre qui lève une exception, une
@@ -290,11 +295,12 @@ fenêtre sans souci demande une fois `https://example.com/` : `blocked: GET http
 
 `--json=<fichier>` écrit le rapport décrit par [`docs/report.schema.json`](docs/report.schema.json) (JSON Schema 2020-12). Il est
 stable : `schemaVersion` vaut 1 et ne monte que si un champ est retiré, renommé ou change de sens ; un nouveau champ facultatif ne le
-fait pas monter. Niveau haut : `$schema`, `schemaVersion`, `tool` (`PluginUiTest 0.2.0`), `banner`, `note`, `plugin`, `facts`, `result`
+fait pas monter. Niveau haut : `$schema`, `schemaVersion`, `tool` (`PluginUiTest 0.3.0`), `banner`, `note`, `plugin`, `facts`, `result`
 (la ligne de résumé), `exitCode` (0 à 3, plus haut), `fatal` (pourquoi le plugin n'a pas pu être créé, sinon null) et `entries`, une par
 partie dans l'ordre où elles ont tourné : `key`, `kind` (`constructor`, `OpenMainUi`, `OpenConfigUi`, `window`, `draw-handler`), `name`,
 `outcome` (`drawn`, `hidden`, `threw`, `blocked`, `crashed`, `skipped`), `label` (le mot de la console : `created`, `ran` ou le
-résultat), `detail`, `where`, `frames`, `vertices`, `absent`, `network`, `logErrors`. En PowerShell 7.4 :
+résultat), `detail`, `where`, `frames`, `vertices`, `absent`, `network`, `logErrors`, et depuis 0.3.0 `picture` et `pictureNote`
+(avec `--png` : le chemin entier de l'image, ou pourquoi il n'y en a pas ; null sinon). En PowerShell 7.4 :
 `Test-Json -Path report.json -SchemaFile report.schema.json` (le schéma est aussi dans le zip de la release).
 
 ## En CI (GitHub Actions)

@@ -24,11 +24,19 @@ namespace PluginUiTest;
 /// the UiBuilder.Draw subscribers that are not WindowSystem.Draw, with every window closed. Parts already reported by an earlier child of the
 /// same run (--exclude) are not run again.
 /// </summary>
-internal static class Child
+internal static unsafe class Child
 {
     public const string Prefix="@@PUT ";
     private static readonly object OutputGate=new();
     private static readonly List<string> logErrors=[];
+    // --png and --preview: one OpenGL window of the tool (hidden unless --preview), its frame size, and why there is none.
+    private static Win32Gl? gl;
+    private static string? glNote;
+    private static string? pictureFolder;
+    private static bool preview;
+    private static readonly Vector2 HeadlessSize=new(1920,1080);
+    private static readonly Vector2 PictureSize=new(1600,900);
+    private static readonly Vector4 Backdrop=new(0.08f,0.08f,0.1f,1);
 
     public static void Emit(object value)
     {
@@ -86,8 +94,25 @@ internal static class Child
         AbsentProxy.Nested=true;
         FrameworkProxy.KeepWork=true;
         LogProxy.Listener=(level,text)=>{if(level is "Error" or "Fatal")lock(logErrors)logErrors.Add(Short(text));};
-        var (w,h,_)=ImGuiHeadless.Start(17f,DalamudPaths.Fonts(appData));
+        var (w,h,atlas)=ImGuiHeadless.Start(17f,DalamudPaths.Fonts(appData));
         ImGuiHeadless.SetFontTexture(1);
+        pictureFolder=options.Png;preview=options.Preview;
+        if(pictureFolder is not null || preview)
+        {
+            try
+            {
+                gl=new Win32Gl("PluginUiTest preview",(int)PictureSize.X,(int)PictureSize.Y,preview);
+                gl.Resize((int)PictureSize.X,(int)PictureSize.Y);
+                ImGuiHeadless.SetFontTexture(Win32Gl.Texture(w,h,(byte*)atlas,false));
+                Info($"Pictures: OpenGL {gl.GlInfo}, frame {(int)gl.Size.X}x{(int)gl.Size.Y}{(preview ? ", preview window shown" : "")}");
+            }
+            catch(Exception error)
+            {
+                gl?.Dispose();gl=null;glNote=$"no picture: OpenGL not available ({Short(error.Message)})";
+                ImGuiHeadless.SetFontTexture(1);
+                Info("Pictures: "+glNote+"; the windows are still drawn headless");
+            }
+        }
         ImGuiHeadless.GlobalScale(1f);
         Info($"Dalamud: {hooks} (Dalamud.dll {AssemblyName.GetAssemblyName(Path.Combine(hooks,"Dalamud.dll")).Version}), Dear ImGui {ImGui.GetVersion()}, font atlas {w}x{h} ({(ImGuiHeadless.DalamudFonts ? "Dalamud's fonts" : "ImGui's default font: Dalamud's assets not found")})");
         // Game data: the folder given, else the user's install; none in CI: IDataManager answers absent.
@@ -315,25 +340,29 @@ internal static class Child
         window.IsOpen=true;
         try{window.OnOpen();}catch(Exception error){Catch(error);}
         var vertices=0;var shownFrames=0;
+        (string? File,string? Note) picture=(null,null);
         for(var frame=0;frame<frames;frame++)
         {
             NewFrame();
             try{if(HostWindows.DrawOnce(window))shownFrames++;}
             catch(Exception error){Catch(error);}
             vertices=Math.Max(vertices,EndFrame());
+            Show(key,frame==frames-1,ref picture);
             if(frame%5==4)Thread.Sleep(20);// the plugin's off-frame work (tasks it started) gets a moment
         }
         if(!window.IsOpen)Info($"{window.WindowName}: closed itself while drawn");
         var outcome=errors.Count>0 ? Outcome.Threw : shownFrames==0 ? Outcome.Hidden : Outcome.Drawn;
+        if(outcome==Outcome.Hidden){if(picture.File is not null)TryDelete(picture.File);picture=pictureFolder is null ? (null,null) : (null,"no picture: nothing drawn (hidden)");}
         return new Entry{Key=key,Kind="window",Name=window.WindowName,Outcome=outcome,Frames=frames,Vertices=vertices,
             Detail=errors.Count>0 ? string.Join("; ",errors.Select(e=>e.Text)) : outcome==Outcome.Hidden ? "DrawConditions answered false on every frame" : null,
-            Where=errors.FirstOrDefault().Where};
+            Where=errors.FirstOrDefault().Where,Picture=picture.File,PictureNote=picture.Note};
     }
 
     private static Entry DrawHandler(Action handler,string key,string label,int frames,Assembly plugin,UiBuilderProxy ui)
     {
         var errors=new List<(string Text,string? Where)>();
         var vertices=0;
+        (string? File,string? Note) picture=(null,null);
         for(var frame=0;frame<frames;frame++)
         {
             NewFrame();
@@ -348,16 +377,17 @@ internal static class Child
                     if(!errors.Any(e=>e.Text==text))errors.Add((text,PluginFrame(inner,plugin)));
                 }
             vertices=Math.Max(vertices,EndFrame());
+            Show(key,frame==frames-1,ref picture);
             if(frame%5==4)Thread.Sleep(20);
         }
         return new Entry{Key=key,Kind="draw-handler",Name=label,Outcome=errors.Count>0 ? Outcome.Threw : Outcome.Drawn,Frames=frames,Vertices=vertices,
-            Detail=errors.Count>0 ? string.Join("; ",errors.Select(e=>e.Text)) : null,Where=errors.FirstOrDefault().Where};
+            Detail=errors.Count>0 ? string.Join("; ",errors.Select(e=>e.Text)) : null,Where=errors.FirstOrDefault().Where,Picture=picture.File,PictureNote=picture.Note};
     }
 
     private static void NewFrame()
     {
         var io=ImGui.GetIO();
-        io.DisplaySize=new Vector2(1920,1080);io.DeltaTime=1/60f;
+        io.DisplaySize=gl is null ? HeadlessSize : gl.Size;io.DeltaTime=1/60f;
         ImGui.NewFrame();
     }
 
@@ -368,6 +398,67 @@ internal static class Child
         ImGui.Render();
         return ImGui.GetDrawData().TotalVtxCount;
     }
+
+    /// <summary>
+    /// --preview and --png, after a frame's Render: the frame drawn in the tool's OpenGL window (shown with --preview, until the user closes
+    /// it), and on the last frame with --png the picture cropped to what was drawn, written to the folder. A failure here is the tool's,
+    /// never the plugin's: it becomes the picture's note.
+    /// </summary>
+    private static void Show(string key,bool last,ref (string? File,string? Note) picture)
+    {
+        var wanted=pictureFolder is not null && last;
+        if(gl is null){if(wanted)picture=(null,glNote ?? "no picture: OpenGL not available");return;}
+        if(preview && gl.Closed){preview=false;Info("Preview window closed: the windows are drawn without it");}
+        if(!preview && !wanted)return;
+        try
+        {
+            gl.Pump();
+            var data=ImGui.GetDrawData();
+            var bounds=wanted ? Bounds(data) : null;
+            gl.Render(data,Backdrop);
+            if(wanted)
+            {
+                var size=gl.Size;
+                if(bounds is not { } b || Pictures.Crop(b.X,b.Y,b.Z,b.W,(int)size.X,(int)size.Y) is not { } part)
+                    picture=(null,"no picture: nothing drawn on the last frame");
+                else
+                {
+                    var frame=gl.Capture();
+                    var cut=Pictures.Cut(frame,(int)size.X,part);
+                    if(Pictures.Plain(cut))picture=(null,"no picture: the last frame is one plain colour (nothing rendered)");
+                    else
+                    {
+                        var file=Path.Combine(pictureFolder!,Pictures.FileName(key));
+                        File.WriteAllBytes(file,Pictures.Png(part.W,part.H,cut));
+                        picture=(file,null);
+                    }
+                }
+            }
+            gl.Swap();
+        }
+        catch(Exception error){if(wanted)picture=(null,$"no picture: {error.GetType().Name}: {Short(error.Message)}");}
+    }
+
+    /// <summary>The bounds of the frame's vertices (min x, min y, max x, max y), or null when nothing was drawn.</summary>
+    private static Vector4? Bounds(ImDrawDataPtr data)
+    {
+        float minX=float.MaxValue,minY=float.MaxValue,maxX=float.MinValue,maxY=float.MinValue;
+        for(var n=0;n<data.CmdListsCount;n++)
+        {
+            var list=new ImDrawListPtr(data.CmdLists[n]);
+            var vtx=(ImDrawVert*)list.VtxBuffer.Data;
+            for(var i=0;i<list.VtxBuffer.Size;i++)
+            {
+                var p=vtx[i].Pos;
+                minX=Math.Min(minX,p.X);minY=Math.Min(minY,p.Y);maxX=Math.Max(maxX,p.X);maxY=Math.Max(maxY,p.Y);
+            }
+        }
+        if(maxX<minX)return null;
+        var origin=data.DisplayPos;
+        return new Vector4(minX-origin.X,minY-origin.Y,maxX-origin.X,maxY-origin.Y);
+    }
+
+    private static void TryDelete(string file){try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}}
 
     /// <summary>The WindowSystems reachable from the plugin: its fields (and its objects' fields, a little), its types' static fields, Draw's targets.</summary>
     private static List<WindowSystem> WindowSystems(object plugin,Type[] types,IEnumerable<Action> draws)

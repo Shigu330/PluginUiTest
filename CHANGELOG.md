@@ -2,7 +2,18 @@
 
 *Version française plus bas.*
 
-## Unreleased
+## 0.3.0
+
+- **Pictures of the windows (`--png=<folder>`).** Each drawn window and `UiBuilder.Draw` handler is rendered by the tool's OpenGL
+  renderer (the one Tensho Assistant's desktop application uses, in `PluginUiTest.Host`) in a hidden window: its last frame, cropped to
+  what it drew, is written as a PNG named from the part's key (`window_Fine_window-3411abc8.png`). The console prints each file, the
+  markdown report gets a « Picture » column with a link relative to the report, the JSON report the optional fields `picture` and
+  `pictureNote` (schema version 1: fields only added). No OpenGL (a machine without a driver), a hidden window, a frame of one plain colour:
+  no picture, the reason is written instead, and nothing fails.
+- **Preview (`--preview`).** The same window is shown on screen while each window draws; closing it lets the run go on without it.
+- With `--png` or `--preview` the frame is 1600x900 (1920x1080 headless, as before).
+- Tests: the options, the file names (safe, distinct, stable), the crop, the PNG (signature, header, CRC, rows) and the report's picture
+  links. CI: the sample is run with `--png` and each drawn window must have a picture or the reason.
 
 Brought back from the pinned copy in Tensho Assistant (where they were written first, against this repository's rule):
 
@@ -66,7 +77,19 @@ blocked, crashed or skipped because its code can reach game memory; JSON report 
 
 # Journal des versions
 
-## Pas encore publié
+## 0.3.0
+
+- **Images des fenêtres (`--png=<dossier>`).** Chaque fenêtre dessinée et chaque gestionnaire `UiBuilder.Draw` passe par le rendu OpenGL
+  de l'outil (celui de l'application de bureau de Tensho Assistant, dans `PluginUiTest.Host`) dans une fenêtre cachée : sa dernière image,
+  rognée à ce qu'elle a dessiné, est écrite en PNG nommé d'après la clé de la partie (`window_Fine_window-3411abc8.png`). La console donne
+  chaque fichier, le rapport markdown a une colonne « Picture » avec un lien relatif au rapport, le rapport JSON les champs facultatifs
+  `picture` et `pictureNote` (version de schéma 1 : champs seulement ajoutés). Sans OpenGL (machine sans pilote), fenêtre cachée, image
+  d'une seule couleur : pas d'image, la raison est écrite à la place, et rien n'échoue.
+- **Aperçu (`--preview`).** La même fenêtre est montrée à l'écran pendant que chaque fenêtre se dessine ; la fermer laisse la suite se faire
+  sans elle.
+- Avec `--png` ou `--preview`, l'image fait 1600x900 (1920x1080 sans rendu, comme avant).
+- Tests : les options, les noms de fichiers (sûrs, distincts, stables), le rognage, le PNG (signature, en-tête, CRC, lignes) et les liens
+  d'images du rapport. CI : l'exemple tourne avec `--png` et chaque fenêtre dessinée doit avoir son image ou la raison.
 
 Repris de la copie figée de Tensho Assistant (où ils avaient été écrits d'abord, contre la règle de ce dépôt) :
 

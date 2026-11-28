@@ -3,7 +3,7 @@ namespace PluginUiTest;
 /// <summary>
 /// The command line of PluginUiTest and the refusals that keep it to the creator's own build (pure: no Dalamud type, linked in tests/PluginUiTest.Tests; was linked in Tensho's
 /// tests). Usage: PluginUiTest &lt;path\to\YourPlugin.dll&gt; [--dalamud=&lt;folder&gt;] [--sqpack=&lt;folder&gt;] [--no-game-data] [--frames=N]
-/// [--timeout=S] [--out=report.md] [--json=report.json] [--run-anyway=WindowName,...]. --child and --exclude= are internal (the drawing
+/// [--timeout=S] [--out=report.md] [--json=report.json] [--png=folder] [--preview] [--run-anyway=WindowName,...]. --child and --exclude= are internal (the drawing
 /// child process).
 /// </summary>
 public sealed record Options
@@ -23,6 +23,8 @@ public sealed record Options
           --timeout=S             seconds a window may take before it is reported blocked (default 30)
           --out=report.md         write the markdown report
           --json=report.json      write the JSON report
+          --png=<folder>          write a PNG of each drawn window and draw handler (its last frame, cropped) into this folder
+          --preview               show each window on screen while it draws (a window of the tool; close it to go on without it)
           --run-anyway=A,B        draw these windows (or "constructor", or "*") even if they can reach game memory: a window's
                                   title, its ###id, or its full name; repeat the option or separate with commas (\, for a comma)
         Exit codes: 0 all drawn, 1 something threw, blocked or crashed, 2 usage or refusal, 3 the plugin could not be created.
@@ -36,6 +38,9 @@ public sealed record Options
     public int Timeout { get; init; }=30;
     public string? Out { get; init; }
     public string? Json { get; init; }
+    /// <summary>The folder of the pictures (--png=), or null.</summary>
+    public string? Png { get; init; }
+    public bool Preview { get; init; }
     public IReadOnlyList<string> RunAnyway { get; init; }=[];
     public bool Child { get; init; }
     public string? Exclude { get; init; }
@@ -57,6 +62,10 @@ public sealed record Options
                 case "--no-game-data":options=options with{NoGameData=true};break;
                 case "--out":options=options with{Out=Value(arg)};break;
                 case "--json":options=options with{Json=Value(arg)};break;
+                case "--png":
+                    if(!arg.Contains('=') || Value(arg).Trim().Length==0)return (null,"--png=<folder>: the folder of the pictures");
+                    options=options with{Png=Value(arg)};break;
+                case "--preview":options=options with{Preview=true};break;
                 case "--child":options=options with{Child=true};break;
                 case "--exclude":options=options with{Exclude=Value(arg)};break;
                 case "--run-anyway":options=options with{RunAnyway=[..options.RunAnyway,..SplitNames(Value(arg))]};break;

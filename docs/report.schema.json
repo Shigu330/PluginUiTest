@@ -34,7 +34,9 @@
         "vertices": { "type": "integer", "minimum": 0, "description": "The largest vertex count of one frame." },
         "absent": { "type": "array", "items": { "type": "string" }, "description": "Dalamud members reached through stand-ins that answer default values, and sheets asked without game data." },
         "network": { "type": "array", "items": { "type": "string" }, "description": "Network requests of the plugin, e.g. \"blocked: GET https://example.com/\"." },
-        "logErrors": { "type": "array", "items": { "type": "string" }, "description": "Errors the plugin wrote to its IPluginLog." }
+        "logErrors": { "type": "array", "items": { "type": "string" }, "description": "Errors the plugin wrote to its IPluginLog." },
+        "picture": { "type": ["string", "null"], "description": "Since 0.3.0, with --png: the full path of the PNG of the part's last frame, cropped to what was drawn; null without --png or without a picture." },
+        "pictureNote": { "type": ["string", "null"], "description": "Since 0.3.0, with --png: why there is no picture (no OpenGL, nothing drawn, hidden); null otherwise." }
       },
       "additionalProperties": false
     }

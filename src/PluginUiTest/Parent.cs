@@ -14,6 +14,14 @@ internal static class Parent
     public static int Run(Options options,string hooks,string plugin)
     {
         var report=new RunReport{Plugin=plugin};
+        if(options.Png is { } png)
+        {
+            options=options with{Png=Path.GetFullPath(png)};
+            try{Directory.CreateDirectory(options.Png);}
+            catch(Exception error){Console.Error.WriteLine($"Refused: --png={png}: the folder could not be made ({error.Message})");return Options.ExitUsage;}
+            report.Facts.Add("Pictures (--png): "+options.Png);
+        }
+        if(options.Out is { } md)report.MarkdownFolder=Path.GetDirectoryName(Path.GetFullPath(md));
         report.Facts.Add($"Frames per window: {options.Frames}; timeout: {options.Timeout} s per part (constructor: {options.Timeout*2} s)");
         if(options.RunAnyway.Count>0)report.Facts.Add("Run anyway (game memory): "+string.Join(", ",options.RunAnyway));
         var infos=new List<string>();
@@ -86,6 +94,8 @@ internal static class Parent
         if(options.Sqpack is { } sqpack)start.ArgumentList.Add("--sqpack="+sqpack);
         if(options.NoGameData)start.ArgumentList.Add("--no-game-data");
         if(options.RunAnyway.Count>0)start.ArgumentList.Add("--run-anyway="+string.Join(",",options.RunAnyway));
+        if(options.Png is { } png)start.ArgumentList.Add("--png="+png);
+        if(options.Preview)start.ArgumentList.Add("--preview");
         if(exclude.Length>0)start.ArgumentList.Add("--exclude="+Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(exclude)));
         var run=new ChildRun();
         var gate=new object();
@@ -114,6 +124,7 @@ internal static class Parent
                         report.Put(entry);
                         run.Stage=null;
                         Console.WriteLine($"  {RunReport.Label(entry).ToUpperInvariant(),-8} {entry.Name}{(entry.Detail is null ? "" : ": "+entry.Detail)}{(entry.Where is null ? "" : " [at "+entry.Where+"]")}");
+                        if(entry.Picture is not null || entry.PictureNote is not null)Console.WriteLine($"           picture: {entry.Picture ?? entry.PictureNote}");
                         break;
                     case "fatal":
                         report.Fatal=root.GetProperty("message").GetString();

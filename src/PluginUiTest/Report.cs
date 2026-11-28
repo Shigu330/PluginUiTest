@@ -39,6 +39,10 @@ public sealed record Entry
     public IReadOnlyList<string> Absent { get; init; }=[];
     public IReadOnlyList<string> Network { get; init; }=[];
     public IReadOnlyList<string> LogErrors { get; init; }=[];
+    /// <summary>--png: the picture of the window's last frame (full path), or null.</summary>
+    public string? Picture { get; init; }
+    /// <summary>--png: why there is no picture (no OpenGL, nothing drawn…), or null.</summary>
+    public string? PictureNote { get; init; }
 }
 
 /// <summary>The run: header facts, entries in order, the exit code and the two report formats.</summary>
@@ -85,15 +89,34 @@ public sealed class RunReport
         foreach(var fact in Facts)text.AppendLine("- "+fact);
         text.AppendLine($"- Result: **{Summary}**");
         text.AppendLine();
-        text.AppendLine("| Part | Kind | Result | Detail | Where | Frames | Vertices (max) | Dalamud members reached (absent stand-ins) | Network | Plugin log errors |");
-        text.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+        var pictures=Entries.Any(e=>e.Picture is not null || e.PictureNote is not null);
+        text.AppendLine("| Part | Kind | Result | Detail | Where | Frames | Vertices (max) | Dalamud members reached (absent stand-ins) | Network | Plugin log errors |"+(pictures ? " Picture |" : ""));
+        text.AppendLine("|---|---|---|---|---|---|---|---|---|---|"+(pictures ? "---|" : ""));
         foreach(var e in Entries)
-            text.AppendLine($"| {Cell(e.Name)} | {e.Kind} | {Label(e)} | {Cell(e.Detail)} | {Cell(e.Where)} | {e.Frames} | {e.Vertices} | {List(e.Absent)} | {List(e.Network)} | {List(e.LogErrors)} |");
+            text.AppendLine($"| {Cell(e.Name)} | {e.Kind} | {Label(e)} | {Cell(e.Detail)} | {Cell(e.Where)} | {e.Frames} | {e.Vertices} | {List(e.Absent)} | {List(e.Network)} | {List(e.LogErrors)} |"
+                            +(pictures ? $" {PictureCell(e,MarkdownFolder)} |" : ""));
         text.AppendLine();
         text.AppendLine("Results: drawn (no exception on any frame), hidden (DrawConditions false: nothing to draw), threw, blocked (over the timeout: stopped),");
         text.AppendLine("crashed (the drawing process died: the other windows were drawn again without it), skipped (its code can reach game memory: run it");
         text.AppendLine("with --run-anyway=<name>, still inside the child process).");
         return text.ToString();
+    }
+
+    /// <summary>The folder the markdown report is written to: its picture links are relative to it (null: full paths).</summary>
+    public string? MarkdownFolder { get; set; }
+
+    /// <summary>The picture cell of the markdown report: a link to the file (relative to the report's folder when it can be), the reason
+    /// there is none, or "-".</summary>
+    public static string PictureCell(Entry entry,string? folder)
+    {
+        if(entry.Picture is { } picture)
+        {
+            var shown=folder is null ? picture : Path.GetRelativePath(folder,picture);
+            if(Path.IsPathRooted(shown))shown="file:///"+shown;
+            var link=shown.Replace('\\','/').Replace(" ","%20").Replace("(","%28").Replace(")","%29");
+            return $"[{Path.GetFileName(picture).Replace("|","/")}]({link})";
+        }
+        return entry.PictureNote is { Length:>0 } note ? note.Replace("|","/") : "-";
     }
 
     /// <summary>The result word: created (constructor), ran (OpenMainUi, OpenConfigUi), else the outcome.</summary>
@@ -114,7 +137,7 @@ public sealed class RunReport
         {
             ["key"]=e.Key,["kind"]=e.Kind,["name"]=e.Name,["outcome"]=e.Outcome.ToString().ToLowerInvariant(),["label"]=Label(e),
             ["detail"]=e.Detail,["where"]=e.Where,["frames"]=e.Frames,["vertices"]=e.Vertices,
-            ["absent"]=e.Absent,["network"]=e.Network,["logErrors"]=e.LogErrors,
+            ["absent"]=e.Absent,["network"]=e.Network,["logErrors"]=e.LogErrors,["picture"]=e.Picture,["pictureNote"]=e.PictureNote,
         }).ToList(),
     },new JsonSerializerOptions{WriteIndented=true});
 }

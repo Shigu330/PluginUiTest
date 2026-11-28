@@ -69,7 +69,7 @@ jobs:
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'from-zip'
           Expand-Archive -Path '${{ steps.publish.outputs.zip }}' -DestinationPath $dir -Force
-          & (Join-Path $dir 'PluginUiTest.exe') samples/SamplePlugin/bin/Release/SamplePlugin.dll --no-game-data --out=plugin-ui-test.md --json=plugin-ui-test.json
+          & (Join-Path $dir 'PluginUiTest.exe') samples/SamplePlugin/bin/Release/SamplePlugin.dll --no-game-data --out=plugin-ui-test.md --json=plugin-ui-test.json --png=pictures
           $code = $LASTEXITCODE
           if ($code -ne 1) { throw "expected exit code 1 (the sample has a window that throws), got $code" }
           $report = Get-Content plugin-ui-test.json -Raw | ConvertFrom-Json
@@ -89,6 +89,11 @@ jobs:
           if (-not ($report.entries | Where-Object key -eq 'window:Fine window').network -contains 'blocked: GET https://example.com/') { throw "the fine window's web request was not blocked" }
           if (-not (Test-Json -Path plugin-ui-test.json -SchemaFile (Join-Path $dir 'report.schema.json'))) { throw 'the JSON report does not match docs/report.schema.json' }
           "ok  JSON report matches its schema"
+          foreach ($entry in $report.entries | Where-Object { $_.kind -eq 'window' -and $_.outcome -in 'drawn','threw' }) {
+            if ($entry.picture) { if (-not (Test-Path $entry.picture) -or (Get-Item $entry.picture).Length -lt 100) { throw "$($entry.key): picture missing or empty" } ; "ok  $($entry.key) -> picture" }
+            elseif ($entry.pictureNote) { "ok  $($entry.key) -> no picture: $($entry.pictureNote)" }
+            else { throw "$($entry.key): neither a picture nor the reason" }
+          }
           $report.result
           exit 0  # the tool exited 1 on purpose (the sample throws); every check above passed
 
@@ -100,6 +105,7 @@ jobs:
             ${{ steps.publish.outputs.zip }}
             plugin-ui-test.md
             plugin-ui-test.json
+            pictures/
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
